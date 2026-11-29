@@ -2329,7 +2329,7 @@
     {
       "mnist_index": 2197,
       "digit": 4,
-      "style": "closed"
+      "style": "open"
     },
     {
       "mnist_index": 2201,
