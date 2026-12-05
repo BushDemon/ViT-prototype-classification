@@ -20,6 +20,10 @@ __pycache__/
 *.synctex.gz
 *.fdb_latexmk
 *.fls
+*.bbl
+*.blg
+*.lof
+*.lot
 
 # Datasety a výsledky
 results/
