@@ -1,5 +1,176 @@
 \chapter{Vizualizácia činností vizuálneho transformera}
 
 \label{kap:ViT}
+Vizuálny transformér (angl. \emph{Vision Transformer}, ViT) je neurónová sieť, ktorá rozdelí vstupný obrázok na rovnako veľké políčka a každé z nich vyjadrí vektorom.
+Tieto vektory spracúva ako postupnosť tokenov spolu s klasifikačným tokenom \texttt{CLS}, ktorého výstupná reprezentácia zastupuje celý obrázok~\cite{ViT_ICLR2021dosovitskiy}.
+V tejto kapitole sledujeme, ako sa počas spracovania menia reprezentácie jednotlivých políčok aj klasifikačného tokenu.
+Napokon ukážeme, ako z výstupnej reprezentácie tokenu \texttt{CLS} získame skóre pre každú triedu.
 
-\section{Vizuálny transformér}
+\section{Spracovanie obrazu vo vizuálnom transformeri}
+\subsection{Vnorenie}
+
+Vstupný obrázok rozdelíme na rovnako veľké neprekrývajúce sa políčka.
+Sledujme jedno z nich.
+Ak má políčko rozmery \(P \times P\) pixelov a obrázok má \(C\) kanálov, na každý pixel pripadá \(C\) hodnôt.
+Pixely prejdeme po riadkoch a ich hodnoty zapíšeme v pevnom poradí kanálov do vektora s \(P^2 C\) zložkami.
+Naučená lineárna projekcia tento vektor prevedie na vektor \(\mathbf{e}_i\) s \(D\) zložkami, kde \(i\) označuje poradie políčka pri prechode obrázkom po riadkoch.
+Pre všetky políčka sa používa tá istá projekcia~\cite{ViT_ICLR2021dosovitskiy}.
+
+Ak majú dve políčka rovnaké hodnoty pixelov v rovnakom usporiadaní, projekcia im priradí rovnaký vektor bez ohľadu na ich polohu v obrázku.
+Aby model mohol tieto polohy rozlíšiť, k vektoru \(\mathbf{e}_i\) pripočítame naučený pozičný vektor \(\mathbf{p}_i\) s rovnakým počtom zložiek.
+Výsledný vektor \(\mathbf{z}_i = \mathbf{e}_i + \mathbf{p}_i\) tak nesie informáciu o obsahu aj polohe políčka.
+
+Na začiatok postupnosti pred tokeny políčok zaradíme klasifikačný token \texttt{CLS}.
+Tvorí ho naučený vektor \(\mathbf{c}\), ku ktorému pripočítame pozičný vektor \(\mathbf{p}_0\).
+Jeho vstupná reprezentácia \(\mathbf{z}_0 = \mathbf{c} + \mathbf{p}_0\) je preto spoločná pre všetky obrázky.
+Ak je obrázok rozdelený na \(N\) políčok, vstupom do enkódera je postupnosť \((\mathbf{z}_0, \mathbf{z}_1, \ldots, \mathbf{z}_N)\) s \(N+1\) tokenmi~\cite{ViT_ICLR2021dosovitskiy}.
+Jej vytvorenie znázorňuje obrázok~\ref{obr:vit_vnorenie}.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.9\textwidth]{images/temp.png}
+    \caption[Vytvorenie vstupnej postupnosti tokenov.]{Vytvorenie vstupnej postupnosti tokenov. Zvýraznené políčko
+    sledujeme od hodnôt pixelov cez lineárnu projekciu a pripočítanie
+    pozičného vektora až po token na pozícii \(i\). Na pozícii \(0\)
+    sa nachádza klasifikačný token \texttt{CLS}.}
+    \label{obr:vit_vnorenie}
+\end{figure}
+
+\subsection{Spracovanie tokenov v bloku transformera}
+
+Sledujme ďalej token \(i\)-teho políčka.
+Na vstupe do prvého bloku jeho reprezentácia \(\mathbf{z}_i\) zachytáva obsah políčka a jeho polohu.
+Aby ju model mohol doplniť o informácie z iných častí obrázka, využíva mechanizmus vlastnej pozornosti (angl.
+\emph{self-attention}).
+V pôvodnej architektúre ViT sa pred výpočtom pozornosti najprv normalizuje vektor každého tokenu.
+Usporiadanie jedného bloku znázorňuje obrázok~\ref{obr:vit_blok}~\cite{ViT_ICLR2021dosovitskiy}.
+
+V jednej hlave pozornosti vzniknú z každého normalizovaného tokenu tromi naučenými lineárnymi projekciami tri vektory: dopyt, kľúč a hodnota.
+Dopyt sledovaného tokenu sa porovná s kľúčmi všetkých tokenov v postupnosti vrátane jeho vlastného kľúča.
+Z výsledkov porovnania sa vypočítajú váhy so súčtom jedna.
+Pomocou nich sa vytvorí vážený súčet hodnotových vektorov.
+Čím väčšiu váhu dostane určité políčko, tým väčší koeficient má jeho hodnotový vektor pri aktualizácii sledovaného tokenu.
+Vo viachlavovej pozornosti prebieha tento výpočet súbežne vo viacerých hlavách.
+Každá používa vlastné projekcie, a preto môže tým istým políčkam priradiť iné váhy.
+Výstupy hláv sa spoja a lineárne premietnu späť na rozmer tokenu~\cite{ViT_ICLR2021dosovitskiy}.
+
+Výsledok pozornosti sa pripočíta k reprezentácii tokenu na vstupe do bloku.
+Takéto priame pripočítanie vstupu sa nazýva \emph{reziduálne spojenie}.
+Aktualizovaná reprezentácia sa opäť normalizuje a vstupuje do doprednej siete, ktorá pomocou dvoch lineárnych vrstiev a nelineárnej aktivačnej funkcie medzi nimi spracuje jej zložky.
+Tá istá sieť pôsobí na každý token samostatne.
+Druhé reziduálne spojenie pripočíta jej výstup k reprezentácii získanej po prvom súčte.
+Na pozícii \(i\) tak zostáva token pôvodného políčka, jeho reprezentácia však už môže zachytávať aj súvislosti s inými časťami obrázka~\cite{ViT_ICLR2021dosovitskiy}.
+
+Rovnakým spôsobom sa aktualizuje klasifikačný token \texttt{CLS} na pozícii \(0\).
+Hoci má na vstupe do prvého bloku pre všetky obrázky rovnakú reprezentáciu, kľúče a hodnoty tokenov políčok závisia od konkrétneho obrázka.
+Už prvý blok preto môže pre rôzne obrázky vytvoriť rôzne reprezentácie tokenu \texttt{CLS}.
+Po prechode všetkými blokmi a záverečnej normalizácii slúži jeho výstupná reprezentácia ako reprezentácia celého obrázka pri klasifikácii~\cite{ViT_ICLR2021dosovitskiy}.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.9\textwidth]{images/temp.png}
+    \caption[Spracovanie tokenov v jednom bloku enkódera ViT.]{Spracovanie tokenov v jednom bloku enkódera ViT.
+    Pri aktualizácii zvýrazneného tokenu pozornosť kombinuje informácie
+    z celej postupnosti. Dopredná sieť následne spracuje každý token
+    samostatne. Obe reziduálne spojenia sú vyznačené šípkami.}
+    \label{obr:vit_blok}
+\end{figure}
+
+\subsection{Normalizácia}
+
+V bloku pôvodného vizuálneho transformera sa normalizácia uplatňuje pred mechanizmom pozornosti aj pred doprednou sieťou~\cite{ViT_ICLR2021dosovitskiy}.
+V oboch prípadoch sa každý token normalizuje samostatne.
+Ak jeho reprezentáciu označíme \(\mathbf{x}=(x_1,\ldots,x_D)\), pri normalizácii pracujeme s \(D\) súradnicami tohto jediného vektora.
+Rovnaký postup platí pre token políčka aj pre klasifikačný token \texttt{CLS}.
+
+Pôvodný ViT používa vrstvovú normalizáciu (angl.
+\emph{Layer Normalization}, LayerNorm).
+Tá od každej súradnice odčíta priemer \(\mu\) všetkých súradníc tokenu.
+Tým vektor centruje.
+Mierku centrovaných hodnôt potom upraví podľa ich rozptylu \(\sigma^2\).
+Výstup pre súradnicu \(j\) má tvar~\cite{ba2016layernormalization}
+\[
+    y_j = \gamma_j \frac{x_j-\mu}{\sqrt{\sigma^2+\varepsilon}} + \beta_j,
+    \qquad
+    \mu = \frac{1}{D}\sum_{k=1}^{D}x_k,
+    \qquad
+    \sigma^2 = \frac{1}{D}\sum_{k=1}^{D}(x_k-\mu)^2.
+\]
+Malá kladná konštanta \(\varepsilon\) zabezpečuje, že menovateľ je kladný aj pri nulovom rozptyle.
+Parametre \(\gamma_j\) a \(\beta_j\) určujú naučenú mierku a posun príslušnej súradnice.
+
+Alternatívou je RMSNorm (angl.
+\emph{Root Mean Square Layer Normalization}).
+Mierku vektora určuje pomocou kvadratického priemeru jeho pôvodných súradníc.
+Ak tento priemer označíme \(r\), výpočet so stabilizačnou konštantou \(\varepsilon\) možno zapísať v tvare~\cite{zhang2019rootmeansquarelayer}
+\[
+    y_j = \gamma_j \frac{x_j}{\sqrt{r^2+\varepsilon}},
+    \qquad
+    r = \sqrt{\frac{1}{D}\sum_{k=1}^{D}x_k^2}.
+\]
+Všetky súradnice sa najprv vydelia tým istým číslom, takže tento krok zachová smer nenulového vektora.
+Až následné násobenie naučenými koeficientmi \(\gamma_j\) môže jednotlivé súradnice zväčšiť alebo zmenšiť v rôznom pomere.
+
+Cieľom normalizácie je znížiť citlivosť modelu na zmeny mierky vstupných reprezentácií počas učenia~\cite{ba2016layernormalization,zhang2019rootmeansquarelayer}.
+
+
+\section{Klasifikácia obrazu}
+
+\subsection{Klasifikačná hlava MLP}
+Ako z výstupnej reprezentácie tokenu \texttt{CLS} získame skóre pre jednotlivé triedy?
+Pri predtrénovaní pôvodného ViT slúžil na tento účel viacvrstvový perceptrón (MLP) s jednou skrytou vrstvou~\cite{ViT_ICLR2021dosovitskiy}.
+Skrytá vrstva spracuje reprezentáciu tokenu \texttt{CLS} pomocou nelineárnej aktivačnej funkcie.
+Výstupná vrstva potom pre každú triedu vypočíta vážený súčet aktivácií skrytej vrstvy a pripočíta k nemu naučený posun.
+Výsledné skóre triedy nazývame \emph{logit}.
+
+Model priradí obrázku triedu s najvyšším logitom.
+Ak logit triedy \(k\) označíme \(\ell_k\), predikovaná trieda je \(\hat{k}=\arg\max_k \ell_k\).
+Ak potrebujeme aj pravdepodobnosti jednotlivých tried, na vektor logitov použijeme funkciu softmax.
+Tá zachová ich poradie, takže trieda s najvyššou pravdepodobnosťou je zároveň triedou s najvyšším logitom.
+
+\subsection{Vynorenie}
+
+Pri vynorení má každá trieda \(k\) vlastný váhový vektor \(\mathbf{w}_k\), ktorý slúži ako jej reprezentant. Jeho súradnice sú učiteľné parametre modelu. Počas trénovania sa upravujú tak, aby reprezentant správnej triedy dával pre daný obrázok vyššie skóre ako reprezentanti ostatných tried.
+
+Pri klasifikácii najprv vezmeme výstupnú reprezentáciu \(\mathbf{h}\) tokenu \texttt{CLS} z posledného bloku enkódera a aplikujeme na ňu vrstvovú normalizáciu. Výsledný vektor \(\mathbf{u}=\operatorname{LayerNorm}(\mathbf{h})\) porovnáme s reprezentantom každej triedy pomocou skalárneho súčinu. Každý súčin dá jeden logit a obrázku priradíme triedu, ktorej reprezentant dosiahol najvyšší logit:
+\[
+    \ell_k = \mathbf{w}_k^\top \mathbf{u},
+    \qquad
+    \hat{k} = \arg\max_k \ell_k.
+\]
+Toto porovnanie súvisí s kosínusovou podobnosťou. Pre nenulové vektory platí
+\(\ell_k = \|\mathbf{w}_k\|_2 \|\mathbf{u}\|_2 \cos\theta_k\),
+kde \(\theta_k\) je uhol medzi reprezentantom triedy a normalizovanou reprezentáciou obrázka. Pri rovnakých dĺžkach reprezentantov vyhrá trieda s najmenším uhlom. Vo všeobecnosti skóre ovplyvňuje aj dĺžka naučeného reprezentanta.
+
+Na obrázku~\ref{obr:vynorenie_gula_rovina} znázorňujeme reprezentanta
+každej triedy šípkou a reprezentáciu každého obrázka bodom.
+V zobrazenom modeli má výstupná reprezentácia tokenu CLS
+\(\mathbf{h}\) pred záverečnou normalizáciou štyri súradnice.
+Po odčítaní ich priemeru je súčet centrovaných súradníc nulový.
+Takýto vektor leží v trojrozmernom podpriestore, v ktorom jeho
+smer zobrazujeme bodom na jednotkovej guli.
+
+Šípky vychádzajú z naučených váhových vektorov výstupnej
+lineárnej vrstvy po zohľadnení naučenej mierky vrstvy LayerNorm
+a premietnutí do toho istého podpriestoru. Na vykreslenie sú
+ich dĺžky upravené spoločným faktorom, ktorý zachováva ich pomer.
+Pri výpočte logitov sa uplatňuje aj naučený posun vrstvy LayerNorm,
+ktorého príspevok obrázok nezobrazuje.
+
+Horný riadok ukazuje, ako sú body rozložené vzhľadom na šípky
+oboch tried. V dolnom riadku vidíme tie isté body na rovinnej
+mape povrchu gule. Vytvárajú dve hustejšie skupiny, medzi ktorými
+sa vyskytujú obrázky oboch tried. Polohy bodov sú v ľavom
+a pravom stĺpci rovnaké. Ak má bod vľavo inú farbu ako vpravo,
+model daný obrázok klasifikoval nesprávne: najvyšší logit
+dosiahla iná než skutočná trieda.
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\linewidth]{images/sphere_plane_visualization.png}
+    \caption{Reprezentácie obrázkov a naučení reprezentanti dvoch tried
+    pri vynorení. Na guli (hore) každý bod označuje smer centrovanej
+    reprezentácie tokenu \texttt{CLS} jedného obrázka a každá šípka smer
+    reprezentanta jednej triedy. Rovinné mapy (dole) zobrazujú tie isté
+    body. Farba označuje skutočnú triedu vľavo a predikovanú triedu vpravo.}
+    \label{obr:vynorenie_gula_rovina}
+\end{figure}
