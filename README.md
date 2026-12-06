@@ -47,9 +47,10 @@ Experimenty budú zamerané na porovnanie:
 - [x] Základný prehľad literatúry
 - [x] Testovanie knižníc a Vision transformeru z torch vision knižnice
 - [x] Príprava prezentácie na Projektový seminár 1
-- [ ] Implementácia baseline Vision Transformer modelu
-- [ ] Implementácia klasického classification head
-- [ ] Implementácia klasifikácie založenej na vynorení
+- [x] Implementácia baseline Vision Transformer modelu https://github.com/BushDemon/ViT-prototype-classification/blob/main/experiments/baseline_vit_test.ipynb
+- [x] Implementácia klasifikácie založenej na vynorení https://github.com/BushDemon/ViT-prototype-classification/blob/main/experiments/baseline_vit_test.ipynb
+- [ ] Preštudovanie literatúry potrebnej k prvej kapitole
+- [ ] Kapitola 1 Vizualizácia činností vizuálneho transformera
 - [ ] Implementácia viacvektorového modelu vynorenia
 - [ ] Experimentálne vyhodnotenie
 - [ ] Finalizácia diplomovej práce
