@@ -1,0 +1,251 @@
+\chapter{Klasifikačné hlavy vo vizuálnych transforméroch}
+\label{kap:klasifikacne-hlavy}
+
+V predchádzajúcej kapitole sme ukázali, ako lineárna klasifikačná
+hlava vypočíta z reprezentácie obrázka \(\mathbf{u}\) logit každej
+kategórie. Pri hlave bez posunu vystupuje v tomto výpočte jeden
+váhový vektor pre každú kategóriu. V tejto práci budeme skúmať,
+ako sa klasifikácia zmení, ak jednej kategórii priradíme viac
+reprezentantov. Ako východisko pre toto porovnanie preto najprv
+preskúmame, ako publikované modely používajú lineárne hlavy
+a hlavy s viacvrstvovým perceptrónom. Následne uvedieme výsledky
+vybraných modelov pri rozpoznávaní ručne písaných číslic na MNIST.
+
+\section{Prehľad používaných klasifikačných hláv}
+\label{sec:prehlad-klasifikacnych-hlav}
+
+\subsection*{Lineárna klasifikačná hlava s posunom}
+Pri dolaďovaní pôvodného ViT vstupuje reprezentácia obrázka \(\mathbf{u}\) po záverečnej normalizácii do jednej lineárnej vrstvy s posunom.
+Tá vypočíta jeden logit pre každú kategóriu cieľovej úlohy~\cite{ViT_ICLR2021dosovitskiy, googleVisionTransformerCode}.
+
+Lineárnu hlavu s posunom používa aj TransFG, variant ViT-B/16
+určený na jemnozrnnú klasifikáciu, napríklad rozlišovanie druhov
+vtákov. Do posledného bloku enkódera vstupuje klasifikačný stav spolu so stavovými vektormi vybraných políčok.
+Po poslednom bloku a záverečnej normalizácii vstupuje reprezentácia na pozícii \texttt{CLS} do lineárnej vrstvy s posunom, ktorá vypočíta logity kategórií~\cite{he2022transfg}.
+
+\subsection*{Lineárna klasifikačná hlava bez posunu}
+RanPAC skúma klasifikáciu pri postupnom pridávaní kategórií.
+Vo variante bez náhodných projekcií (\emph{No RPs}) vstupuje
+reprezentácia obrázka z ViT-B/16 priamo do lineárnej hlavy.
+Váhy hlavy autori určia ridge regresiou, pri ktorej sa k súčtu štvorcov chýb pripočíta penalizácia úmerná súčtu štvorcov váh~\cite{hoerl1970ridge,mcdonnell2023ranpac}.
+Pri predikcii vypočítajú skóre každej dovtedy naučenej kategórie skalárnym súčinom jej váhového vektora s reprezentáciou obrázka.
+
+V referenčnom variante TransReID s ViT-B/16 slúži lineárna hlava
+bez posunu na klasifikáciu známych identít pri trénovaní.
+Do hlavy vstupuje reprezentácia odvodená z~\texttt{CLS} po
+normalizácii dávky (angl. \emph{Batch Normalization})~\cite{ioffe2015batch}. Pri vyhľadávaní snímok toho istého človeka
+alebo vozidla sa používajú naučené reprezentácie
+obrázkov~\cite{he2021transreid}.
+
+\subsection*{Klasifikačná hlava s viacvrstvovým perceptrónom}
+Pri predtrénovaní pôvodného ViT vstupuje reprezentácia obrázka
+\(\mathbf{u}\) do klasifikačnej hlavy s jednou skrytou vrstvou
+a aktiváciou \(\tanh\). Výstupná vrstva z nej vypočíta logity
+kategórií predtrénovacej úlohy~\cite{ViT_ICLR2021dosovitskiy}.
+
+Rabbi a kol. v práci \emph{Contrast then Confidence} použili MLP
+ako klasifikačnú hlavu pri dolaďovaní ViT-B/16 na rozpoznávanie
+kategórií satelitných snímok. Po kontrastnom predtrénovaní
+nahradili projekčnú hlavu klasifikačnou hlavou pre EuroSAT.
+Jej prvá plne prepojená vrstva spracuje reprezentáciu snímky
+odvodenú z~\texttt{CLS}. Po aktivácii ReLU a vynechávaní
+(angl.~\emph{dropout}) druhá plne prepojená vrstva vypočíta
+desať logitov, po jednom pre každú kategóriu
+EuroSAT~\cite{rabbi2026contrast}.
+
+\subsection*{Súhrn klasifikačných hláv}
+Tabuľka~\ref{tab:prehlad-klasifikacnych-hlav} zhŕňa vstupy,
+výstupy a použitie jednotlivých hláv.
+
+\begin{table}[htbp]
+    \centering
+    \caption{Prehľad vybraných klasifikačných hláv vo vizuálnych transforméroch}
+    \label{tab:prehlad-klasifikacnych-hlav}
+    \small
+    \setlength{\tabcolsep}{4pt}
+    \renewcommand{\arraystretch}{1.2}
+    \begin{tabular}{|
+        >{\raggedright\arraybackslash}p{0.20\linewidth}|
+        >{\raggedright\arraybackslash}p{0.14\linewidth}|
+        >{\raggedright\arraybackslash}p{0.20\linewidth}|
+        >{\raggedright\arraybackslash}p{0.16\linewidth}|
+        >{\raggedright\arraybackslash}p{0.17\linewidth}|}
+        \hline
+        \textbf{Model} & \textbf{Typ hlavy} & \textbf{Vstup}
+        & \textbf{Výstup} & \textbf{Fáza alebo úloha} \\
+        \hline
+        Pôvodný ViT~\cite{ViT_ICLR2021dosovitskiy}
+        & Lineárna s posunom & Normalizovaný \texttt{CLS}
+        & Logity kategórií & Dolaďovanie \\
+        \hline
+        TransFG~\cite{he2022transfg}
+        & Lineárna s posunom & \texttt{CLS} po spracovaní vybraných políčok
+        & Logity kategórií & Jemnozrnná klasifikácia \\
+        \hline
+        RanPAC (\emph{No RPs})~\cite{mcdonnell2023ranpac}
+        & Lineárna bez posunu & Reprezentácia z ViT-B/16
+        & Skóre kategórií & Predikcia pri postupnom učení \\
+        \hline
+        TransReID~\cite{he2021transreid}
+        & Lineárna bez posunu & Reprezentácia z \texttt{CLS} po normalizácii dávky
+        & Logity identít & Klasifikácia pri trénovaní \\
+        \hline
+        Pôvodný ViT~\cite{ViT_ICLR2021dosovitskiy}
+        & MLP & Normalizovaný \texttt{CLS}
+        & Logity kategórií & Predtrénovanie \\
+        \hline
+        Contrast then Confidence~\cite{rabbi2026contrast}
+        & MLP & Reprezentácia z \texttt{CLS}
+        & Logity kategórií EuroSAT & Dolaďovanie \\
+        \hline
+    \end{tabular}
+\end{table}
+
+Rovnaký typ hlavy môže v rôznych modeloch plniť odlišnú úlohu.
+Napríklad pri dolaďovaní ViT určuje lineárna hlava kategóriu
+obrázka, kým v TransReID sa používa pri trénovaní reprezentácie
+určenej na neskoršie vyhľadávanie zhôd.
+
+
+\section{Publikované výsledky na MNIST}
+\label{sec:publikovane-vysledky}
+
+Na porovnanie publikovaných výsledkov sme vybrali práce, ktoré
+riešia spoločnú úlohu rozpoznávania desiatich číslic na MNIST.
+Uvádzanou metrikou je klasifikačná úspešnosť (angl.~\emph{accuracy}),
+teda podiel správne klasifikovaných obrázkov vo vyhodnocovanej
+množine. Každý obrázok v MNIST má rozmery \(28 \times 28\)
+pixelov, je v odtieňoch sivej a patrí do jednej z desiatich kategórií.
+Štandardné rozdelenie obsahuje 60\,000 obrázkov na trénovanie
+a 10\,000 na testovanie~\cite{lecun1998document}.
+
+\subsection*{Výsledky modelov založených na ViT}
+
+Iwana a Kusuda navrhli Vision Conformer (ViC), variant ViT,
+ktorý spracúva informácie o susedných políčkach pomocou
+konvolúcie v každom bloku enkódera. Po autopozornosti model
+premietne stavový vektor každého políčka späť do tvaru políčka.
+Takto získané políčka uloží vedľa seba podľa ich pôvodných
+pozícií v obrázku. Konvolúcia potom spracuje aj oblasti,
+ktoré presahujú hranice jednotlivých políčok. Výsledok sa
+znova rozdelí na políčka a prevedie na postupnosť stavových
+vektorov. Klasifikačný stav \texttt{CLS} obchádza konvolučnú
+časť a opäť sa pripojí k postupnosti pred plne prepojenou
+časťou bloku. Na klasifikáciu autori použili výstupnú reprezentáciu na pozícii
+\texttt{CLS}. Klasifikačnú hlavu označujú ako MLP. Referenčný ViT
+aj ViC mali tri bloky enkódera a pracovali s políčkami s rozmermi
+\(4\times4\) pixely. Oba modely autori trénovali od začiatku
+500 epoch bez augmentácie. Priemer testovacej klasifikačnej
+úspešnosti z piatich trénovaní dosiahol 98,34~\% pri ViT
+a 99,03~\% pri ViC~\cite{iwana2023visionconformer}.
+
+Ben Noureddine použila pre MNIST menšiu konfiguráciu ViT.
+Obrázok rozdelila na 16 políčok s rozmermi \(7\times7\) pixelov.
+Stavové vektory so 64 zložkami spracúva šesť blokov enkódera.
+Pre porovnanie, ViT-B/16 používa stavové vektory so 768 zložkami
+a dvanásť blokov~\cite{ViT_ICLR2021dosovitskiy}. Výstupnú hlavu
+autorka opisuje ako MLP. Pre samostatný ViT uvádza v súhrnnej
+tabuľke výsledkov na MNIST klasifikačnú úspešnosť
+98,70~\%~\cite{bennoureddine2025handwritten}.
+
+Zhao a kol. navrhli Case-Enhanced Vision Transformer (CEViT)
+na porovnávanie dvojíc obrázkov. Pri klasifikácii číslic
+uložia hodnotený a referenčný obrázok do dvoch kanálov
+spoločného vstupu. Hlava pre dvojicu vráti jedno skóre
+od \(0\) do \(1\), ktoré vyjadruje, do akej miery podľa
+modelu oba obrázky patria do rovnakej kategórie. Pri
+trénovaní sa model učí rozlišovať dvojice s rovnakou
+a odlišnou číslicou. Pri predikcii model porovná hodnotený obrázok s označenými
+referenčnými obrázkami zo všetkých desiatich kategórií. Zo spoločnej
+množiny vyberie pätnásť obrázkov s najvyšším skóre podobnosti.
+Každý z nich odovzdá hlas svojej kategórii a výsledkom je číslica
+s najväčším počtom hlasov. Referenčný ViT dosiahol na MNIST
+klasifikačnú úspešnosť 99,1~\% a CEViT s týmto spôsobom
+hlasovania 99,0~\%~\cite{zhao2024cevit}.
+
+\subsection*{Klasifikácia s prototypovou vrstvou}
+
+Li a kol. skúmali na MNIST konvolučný autoenkóder s prototypovou
+vrstvou. Enkóder prevedie obrázok na vektor \(\mathbf{z}\).
+Pre každý z pätnástich naučených prototypov \(\mathbf{p}_j\)
+prototypová vrstva vypočíta druhú mocninu euklidovskej
+vzdialenosti \(d_j=\lVert\mathbf{z}-\mathbf{p}_j\rVert_2^2\).
+Z vektora vzdialeností \(\mathbf{d}\) potom lineárna vrstva
+vypočíta desať logitov \(\boldsymbol{\ell}=W\mathbf{d}\).
+Prototypy tvoria spoločnú množinu. Každý riadok naučenej matice
+\(W\) určuje, ako vzdialenosti k jednotlivým prototypom prispejú
+k logitu jednej číslice~\cite{li2018prototypes}.
+
+Na štandardnej testovacej množine MNIST dosiahol prototypový model
+klasifikačnú úspešnosť 99,22~\%. V prvom kontrolnom variante
+autori nahradili prototypovú vrstvu plne prepojenou vrstvou
+s pätnástimi výstupmi a dosiahli 99,24~\%. V druhom variante
+navyše odstránili dekóder a zmenili aktivačnú funkciu na ReLU.
+Tento model dosiahol 99,23~\%~\cite{li2018prototypes}.
+
+\subsection*{Porovnateľnosť publikovaných výsledkov}
+
+Tabuľka~\ref{tab:publikovane-vysledky-mnist} zhŕňa klasifikačnú
+úspešnosť a podmienky, za ktorých ju jednotlivé práce uvádzajú.
+
+\begin{table}[htbp]
+    \centering
+    \caption{Publikovaná klasifikačná úspešnosť na MNIST}
+    \label{tab:publikovane-vysledky-mnist}
+    \small
+    \setlength{\tabcolsep}{4pt}
+    \renewcommand{\arraystretch}{1.2}
+    \begin{tabular}{|
+        >{\raggedright\arraybackslash}p{0.22\linewidth}|
+        >{\raggedright\arraybackslash}p{0.25\linewidth}|
+        >{\raggedright\arraybackslash}p{0.12\linewidth}|
+        >{\raggedright\arraybackslash}p{0.27\linewidth}|}
+        \hline
+        \textbf{Model} & \textbf{Hlava alebo spôsob klasifikácie}
+        & \textbf{Úspešnosť} & \textbf{Vyhodnotenie} \\
+        \hline
+        ViT a ViC~\cite{iwana2023visionconformer}
+        & Hlava nad \texttt{CLS}, v článku označená ako MLP
+        & 98,34~\% a 99,03~\%
+        & Priemerná testovacia úspešnosť z piatich trénovaní \\
+        \hline
+        ViT~\cite{bennoureddine2025handwritten}
+        & MLP nad \texttt{CLS}
+        & 98,70~\%
+        & Výsledok pre MNIST podľa tabuľky~9 pôvodnej práce \\
+        \hline
+        ViT~\cite{zhao2024cevit}
+        & Presná skladba hlavy nešpecifikovaná
+        & 99,1~\%
+        & Referenčný model v experimente s CEViT \\
+        \hline
+        CEViT~\cite{zhao2024cevit}
+        & Jedno skóre na dvojicu, potom hlasovanie
+        & 99,0~\%
+        & Klasifikácia s \(k=15\) susedmi \\
+        \hline
+        Autoenkóder~\cite{li2018prototypes}
+        & Prototypové vzdialenosti a lineárna vrstva
+        & 99,22~\% & Štandardná testovacia množina \\
+        \hline
+        Prvý kontrolný variant~\cite{li2018prototypes}
+        & Plne prepojená vrstva namiesto prototypovej
+        & 99,24~\% & Rovnaká testovacia množina \\
+        \hline
+        Druhý kontrolný variant~\cite{li2018prototypes}
+        & Navyše odstránený dekóder a použitá ReLU
+        & 99,23~\% & Rovnaká testovacia množina \\
+        \hline
+    \end{tabular}
+\end{table}
+
+Iwana a Kusuda porovnávali dve podoby enkódera. Pri porovnaní CEViT s referenčným ViT sa spolu s hlavou menil aj vstup modelu a spôsob určenia výslednej kategórie.
+Na posúdenie vplyvu samotného vynorenia preto potrebujeme porovnať hlavy pri rovnakej architektúre
+enkódera, rovnakom rozdelení dát a rovnakom postupe trénovania.
+
+Model s prototypovou vrstvou ukazuje, ako možno pri výpočte
+jedného logitu využiť vzdialenosti reprezentácie obrázka
+k viacerým naučeným vektorom~\cite{li2018prototypes}.
+V kapitole~\ref{kap:moznosti} sa preto budeme zaoberať otázkou,
+ako vo ViT reprezentovať jednu kategóriu viacerými vektormi
+a ako spojiť ich skóre pri klasifikácii obrázka.
