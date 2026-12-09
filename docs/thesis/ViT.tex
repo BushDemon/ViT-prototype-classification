@@ -1,79 +1,129 @@
-\chapter{Vizualizácia činností vizuálneho transforméra}
+\chapter{Opis a vizualizácia činností vizuálneho transforméra}
 
 \label{kap:ViT}
-Vizuálny transformér (angl. \emph{Vision Transformer}, ViT) je neurónová sieť, ktorá rozdelí vstupný obrázok na rovnako veľké políčka a každé z nich vyjadrí vektorom.
-Tieto vektory spracúva ako postupnosť tokenov spolu s klasifikačným tokenom \texttt{CLS}, ktorého výstupná reprezentácia zastupuje celý obrázok~\cite{ViT_ICLR2021dosovitskiy}.
-V tejto kapitole sledujeme, ako sa počas spracovania menia reprezentácie jednotlivých políčok aj klasifikačného tokenu.
-Napokon ukážeme, ako z reprezentácie obrázka získame skóre pre každú kategóriu.
+Vizuálny transformér (angl. \emph{Vision Transformer}, ViT) spracúva
+obrázok ako postupnosť vektorov~\cite{ViT_ICLR2021dosovitskiy}.
+Na obrázku~\ref{obr:vit_schema} sledujeme, ako táto postupnosť vzniká,
+ako sa mení v enkóderi a ako z nej model získa skóre pre jednotlivé
+kategórie.
 
-\section{Spracovanie obrazu vo vizuálnom transforméri}
-\subsection{Vnorenie}
+Vstupný obrázok najprv rozdelíme na rovnako veľké, neprekrývajúce sa
+políčka. Hodnoty pixelov každého políčka usporiadame do vektora
+a tou istou naučenou lineárnou projekciou ich prevedieme na stavový
+vektor. K výsledku pripočítame kód pozície, ktorý vyjadruje, kde sa
+políčko nachádza. Na začiatok postupnosti pridáme naučenú počiatočnú
+hodnotu klasifikačného stavu, ktorý označujeme ako \texttt{CLS}.
 
-Sledujme jedno z neprekrývajúcich sa políčok vstupného obrázka.
-Pri rozmeroch \(P\times P\) pixelov a \(C\) obrazových kanáloch ho tvorí \(P^2C\) hodnôt.
-Pixely prejdeme po riadkoch a ich hodnoty zapíšeme v pevnom poradí kanálov do stĺpcového vektora.
-Naučená lineárna projekcia ho prevedie na vektor \(\mathbf{e}_i\) s \(D\) zložkami, kde \(i=1,\ldots,N\) označuje poradie políčka a \(N\) je počet políčok.
-Pre všetky políčka sa používa tá istá projekcia~\cite{ViT_ICLR2021dosovitskiy}.
+Takto pripravená postupnosť prechádza cez \(L\) blokov enkódera.
+Každý blok má rovnaké usporiadanie a jeho výstup je vstupom ďalšieho
+bloku. V bloku sa stavové vektory najprv normalizujú a spracujú
+viachlavou autopozornosťou. Tá umožňuje pri aktualizácii jedného stavu
+zohľadniť aj ostatné stavy v postupnosti. Výstup autopozornosti sa
+pripočíta k vstupu bloku. Takto získané vektory sa znova normalizujú
+a každý z nich samostatne spracuje viacvrstvový perceptrón
+(angl. \emph{multilayer perceptron}, MLP). Výstup perceptrónu sa
+pripočíta k vektorom po prvom súčte. Obe pripočítania znázorňujú
+v schéme reziduálne spojenia~\cite{ViT_ICLR2021dosovitskiy}.
 
-Ak majú dve políčka rovnaké hodnoty pixelov v rovnakom usporiadaní, projekcia im priradí rovnaký vektor bez ohľadu na ich polohu v obrázku.
-Aby model mohol tieto polohy rozlíšiť, k vektoru \(\mathbf{e}_i\) pripočítame naučený pozičný vektor \(\mathbf{p}_i\) s rovnakým počtom zložiek.
-Výsledný vektor \(\mathbf{z}_i = \mathbf{e}_i + \mathbf{p}_i\) tak nesie informáciu o obsahu aj polohe políčka.
+Po poslednom bloku z výstupnej postupnosti vyberieme klasifikačný stav.
+Jeho počiatočná hodnota je rovnaká pre všetky obrázky, no počas
+spracovania získava informácie z vektorov ich políčok. Po záverečnej
+normalizácii slúži ako reprezentácia obrázka, z ktorej klasifikačná
+hlava vypočíta skóre jednotlivých kategórií~\cite{ViT_ICLR2021dosovitskiy}.
 
-Na začiatok postupnosti zaradíme klasifikačný token \texttt{CLS}.
-V pôvodnom ViT tvorí jeho vstupnú reprezentáciu súčet naučeného vektora \(\mathbf{c}\) a pozičného vektora \(\mathbf{p}_0\), teda \(\mathbf{z}_0=\mathbf{c}+\mathbf{p}_0\)~\cite{ViT_ICLR2021dosovitskiy}.
-Vstupná reprezentácia \(\mathbf{z}_0\) klasifikačného tokenu \texttt{CLS} je preto rovnaká pre všetky obrázky
-Do enkódera tak vstupuje postupnosť \((\mathbf{z}_0,\mathbf{z}_1,\ldots,\mathbf{z}_N)\) s \(N+1\) tokenmi.
-Jej vytvorenie v pôvodnom ViT znázorňuje obrázok~\ref{obr:vit_vnorenie}.
-
-\begin{figure}[htbp]
+\begin{figure}[H]
     \centering
-    \includegraphics[width=0.9\textwidth]{images/temp.png}
-    \caption[Vytvorenie vstupnej postupnosti tokenov.]{Vytvorenie vstupnej postupnosti tokenov}
-    \label{obr:vit_vnorenie}
+    \includegraphics[height=0.56\textheight,keepaspectratio]{images/ViT.png}
+    \caption[Schéma vizuálneho transforméra]{Spracovanie obrázka
+    vo vizuálnom transforméri od rozdelenia na políčka po výpočet
+    logitov kategórií. Vpravo je znázornený jeden z \(L\) blokov
+    enkódera. Vlastné spracovanie inšpirované obrázkom~1 z pôvodného
+    článku o ViT~\cite{ViT_ICLR2021dosovitskiy}.}
+    \label{obr:vit_schema}
 \end{figure}
 
-\subsection{Spracovanie tokenov v bloku transforméra}
+\section{Vnorenie (Embedding)}
 
-Sledujme ďalej token \(i\)-teho políčka.
-Na vstupe do prvého bloku jeho reprezentácia \(\mathbf{z}_i\) zachytáva obsah políčka a jeho polohu.
-Aby sme reprezentáciu políčka doplnili o informácie z ostatných tokenov, využijeme mechanizmus autopozornosti (angl. \emph{self-attention})~\cite{vaswani2017attention}.
-V pôvodnom ViT sa pred výpočtom pozornosti na každý token uplatní vrstvová normalizácia (angl. \emph{layer normalization}, LayerNorm)~\cite{ViT_ICLR2021dosovitskiy,ba2016layernormalization}.
-Usporiadanie jedného bloku znázorňuje obrázok~\ref{obr:vit_blok}.
+Označme výšku obrázka \(H\), jeho šírku \(W\) a dĺžku strany
+štvorcového políčka \(P\), všetko v pixeloch. Ak sú oba rozmery
+obrázka deliteľné \(P\), rozdelením na neprekrývajúce sa políčka
+dostaneme~\cite{ViT_ICLR2021dosovitskiy}
+\[
+    N = \frac{H}{P}\cdot\frac{W}{P} = \frac{HW}{P^2}
+\]
+políčok. Na obrázku~\ref{obr:vit_schema} má vstupná číslica rozmery
+\(28\times 28\) pixelov. Pri \(P=7\) vzniknú štyri riadky a štyri
+stĺpce, spolu \(16\) políčok.
 
-V jednej hlave pozornosti vytvoríme z každého normalizovaného tokenu tromi naučenými projekciami tri vektory označované ako dotaz, kľúč a hodnota.
-Pre dotaz sledovaného tokenu vypočítame skalárny súčin s každým kľúčom vrátane jeho vlastného.
-Každý súčin vydelíme odmocninou z počtu zložiek kľúča. Funkcia softmax premení takto upravené skóre na váhy, ktorých súčet je pre sledovaný token rovný jednej.
-Pomocou týchto váh vytvoríme vážený súčet hodnotových vektorov všetkých tokenov.
+Sledujme teraz jedno z nich. Pri \(C\) obrazových kanáloch obsahuje
+políčko \(P^2C\) hodnôt. Pixely môžeme prejsť po riadkoch a pri
+každom z nich zapísať hodnoty kanálov v rovnakom poradí. Takto
+vznikne vektor s \(P^2C\) zložkami. Naučená lineárna projekcia ho
+prevedie na stavový vektor \(\mathbf{e}_i\) s \(D\) zložkami, kde
+\(i=1,\ldots,N\) označuje poradie políčka. Výsledkom vnorenia je teda
+jeden \(D\)-rozmerný vektor pre každé políčko~\cite{ViT_ICLR2021dosovitskiy}.
 
-Pri viachlavej pozornosti má každá hlava vlastné projekcie, a preto môže tým istým tokenom priradiť iné váhy.
-Výstupy hláv zreťazíme a naučenou projekciou prevedieme na pôvodný rozmer \(D\)~\cite{vaswani2017attention}.
+Projekcia používa rovnaké váhy pre všetky políčka. Ak majú dve
+políčka rovnaké hodnoty pixelov v rovnakom usporiadaní, vzniknú
+rovnaké stavové vektory aj vtedy, keď sa políčka nachádzajú na
+rôznych miestach obrázka.
 
-Výsledok pozornosti sa pripočíta k reprezentácii tokenu na vstupe do bloku.
-Takéto pripočítanie vstupu k výstupu spracovania nazývame \emph{reziduálne spojenie}~\cite{he2016residual}.
-Aktualizovaná reprezentácia sa opäť normalizuje a vstupuje do doprednej siete, ktorá pomocou dvoch lineárnych vrstiev a nelineárnej aktivačnej funkcie medzi nimi spracuje jej zložky.
-Tá istá sieť pôsobí na každý token samostatne.
-Druhé reziduálne spojenie pripočíta jej výstup k reprezentácii získanej po prvom súčte.
-Na pozícii \(i\) tak zostáva token pôvodného políčka, jeho reprezentácia však už môže zachytávať aj súvislosti s inými časťami obrázka~\cite{ViT_ICLR2021dosovitskiy}.
+\section{Klasifikačný stav (Classification State)}
 
-Rovnakým spôsobom sa aktualizuje klasifikačný token \texttt{CLS} na pozícii \(0\).
-Hoci má na vstupe do prvého bloku pre všetky obrázky rovnakú reprezentáciu, kľúče a hodnoty tokenov políčok závisia od konkrétneho obrázka.
-Už prvý blok preto môže pre rôzne obrázky vytvoriť rôzne reprezentácie tokenu \texttt{CLS}.
-Po poslednom bloku enkódera označíme stav tokenu \texttt{CLS} ako \(\mathbf{h}\).
-Záverečná vrstvová normalizácia z neho vytvorí reprezentáciu obrázka \(\mathbf{u}=\operatorname{LayerNorm}(\mathbf{h})\), ktorá vstupuje do klasifikačnej hlavy~\cite{ViT_ICLR2021dosovitskiy}.
+Vektory získané vnorením zastupujú jednotlivé políčka obrázka.
+Aby mal model pri klasifikácii k dispozícii jednu reprezentáciu
+celého obrázka, na začiatok postupnosti pridáme klasifikačný stav
+\texttt{CLS}. Jeho počiatočná hodnota je naučený vektor s \(D\)
+zložkami, ktorý je v natrénovanom modeli rovnaký pre všetky obrázky.
+Spolu s \(N\) vektormi políčok tak tvorí postupnosť s \(N+1\)
+stavmi~\cite{ViT_ICLR2021dosovitskiy}.
 
-\begin{figure}[htbp]
-    \centering
-    \includegraphics[width=0.9\textwidth]{images/temp.png}
-    \caption[Spracovanie tokenov v jednom bloku enkódera ViT.]{Spracovanie tokenov v jednom bloku enkódera ViT.}
-    \label{obr:vit_blok}
-\end{figure}
+Na obrázku~\ref{obr:vit_schema} vstupuje \texttt{CLS} do enkódera
+spolu s vektormi políčok. V každom bloku sa aktualizuje rovnakým
+spôsobom ako ostatné stavy. Pri autopozornosti sa do jeho aktualizácie
+premietnu aj informácie z vektorov políčok. Už po prvom bloku preto
+môže mať \texttt{CLS} pre dva rôzne obrázky odlišné hodnoty.
+Samotný výpočet priblížime v podkapitole o autopozornosti.
 
-\subsection{Normalizácia}
+Po poslednom bloku z výstupnej postupnosti vyberieme klasifikačný
+stav a označíme ho \(\mathbf{h}\). Záverečnou normalizáciou získame
+reprezentáciu obrázka
+\(\mathbf{u}=\operatorname{LayerNorm}(\mathbf{h})\), ktorá vstupuje
+do klasifikačnej hlavy~\cite{ViT_ICLR2021dosovitskiy}.
 
-Čo sa pri vrstvovej normalizácii deje s jedným tokenom?
-Označme jeho reprezentáciu \(\mathbf{x}=(x_1,\ldots,x_D)^\top\). Priemer \(\mu\) aj rozptyl \(\sigma^2\) vypočítame z \(D\) súradníc tohto tokenu.
-Rovnaký postup používame pre políčka aj pre token \texttt{CLS}.
-Od každej súradnice najprv odčítame priemer. Po úprave mierky a pripočítaní naučeného posunu dostaneme pre súradnicu \(j\) v numericky stabilizovanom tvare
+\section{Kód pozície (Positional Encoding)}
+
+Vektor \(\mathbf{e}_i\) zachytáva obsah políčka. Aby mal enkóder
+k dispozícii aj informáciu o tom, kde sa políčko nachádza,
+pridáme k jeho vektoru kód pozície.
+
+Pozičný vektor môže byť pevný alebo naučený. Pri pevnom kóde sa jeho
+zložky vypočítajú z čísla pozície podľa vopred určeného pravidla.
+V pôvodnom transforméri sa na to používajú sínusy a kosínusy
+s rôznymi frekvenciami~\cite{vaswani2017attention}. Pôvodný ViT
+používa naučené pozičné vektory. Každému miestu v jednorozmernej
+postupnosti priradí vlastný vektor, ktorého zložky sa učia spolu
+s ostatnými parametrami modelu~\cite{ViT_ICLR2021dosovitskiy}.
+
+Ako ukazuje obrázok~\ref{obr:vit_schema}, k vektoru políčka
+\(\mathbf{e}_i\) pripočítame pozičný vektor \(\mathbf{p}_i\).
+Oba vektory majú \(D\) zložiek, takže vstupný stav políčka má tvar
+\[
+    \mathbf{z}_i = \mathbf{e}_i + \mathbf{p}_i,
+    \qquad i=1,\ldots,N.
+\]
+Pôvodný ViT pripočítava pozičný vektor aj na pozícii
+\texttt{CLS}~\cite{ViT_ICLR2021dosovitskiy}. Keďže \texttt{CLS}
+je vždy na začiatku postupnosti a jeho počiatočná hodnota je
+naučený parameter, samostatný pozičný vektor neprináša dodatočnú
+informáciu o polohe, a preto ho v schéme pri \texttt{CLS} vynechávame.
+
+\section{Normalizácia v rámci vrstvy (Layer Normalization)}
+
+Normalizácia v rámci vrstvy (LayerNorm) upravuje každý stavový
+vektor samostatne. Pre vektor \(\mathbf{x}\) s \(D\) zložkami
+vypočítame priemer \(\mu\) a rozptyl \(\sigma^2\).
+Výstup na \(j\)-tej zložke má tvar~\cite{ba2016layernormalization}
 \[
     y_j = \gamma_j \frac{x_j-\mu}{\sqrt{\sigma^2+\varepsilon}} + \beta_j,
     \qquad
@@ -81,77 +131,206 @@ Od každej súradnice najprv odčítame priemer. Po úprave mierky a pripočíta
     \qquad
     \sigma^2 = \frac{1}{D}\sum_{m=1}^{D}(x_m-\mu)^2.
 \]
-Malá kladná konštanta \(\varepsilon\) zabezpečuje, že menovateľ je kladný aj pri nulovom rozptyle.
-Parametre \(\gamma_j\) a \(\beta_j\) určujú naučenú mierku a posun príslušnej súradnice.
+Odčítaním priemeru vektor vycentrujeme, takže súčet jeho zložiek
+je nulový. Zložky potom vydelíme stabilizovanou smerodajnou
+odchýlkou \(\sqrt{\sigma^2+\varepsilon}\). Kladná konštanta
+\(\varepsilon\) zabezpečuje, že menovateľ je kladný aj pri nulovom
+rozptyle.
 
-Na porovnanie uveďme RMSNorm (angl. \emph{Root Mean Square Layer Normalization})~\cite{zhang2019rootmeansquarelayer}.
-Mierku vektora tu určuje kvadratický priemer \(r\) jeho pôvodných súradníc. So stabilizačnou konštantou \(\varepsilon\) má výpočet tvar
-\[
-    y_j = \gamma_j \frac{x_j}{\sqrt{r^2+\varepsilon}},
-    \qquad
-    r = \sqrt{\frac{1}{D}\sum_{m=1}^{D}x_m^2}.
-\]
-Všetky súradnice sa najprv vydelia tým istým číslom, takže tento krok zachová smer nenulového vektora.
-Až následné násobenie naučenými koeficientmi \(\gamma_j\) môže jednotlivé súradnice zväčšiť alebo zmenšiť v rôznom pomere.
+Pri troch zložkách leží centrovaný vektor v rovine prechádzajúcej
+počiatkom. Ak je rozptyl výrazne väčší ako \(\varepsilon\), po
+vydelení smerodajnou odchýlkou majú vektory približne rovnakú
+dĺžku a ich koncové body ležia v blízkosti kružnice. Pri rovnakej
+dĺžke vektorov je ich skalárny súčin úmerný kosínusu uhla medzi nimi.
 
-\section{Klasifikácia obrazu}
-
-\subsection{Klasifikačná hlava MLP}
-Ako z reprezentácie obrázka \(\mathbf{u}\) získame skóre pre jednotlivé kategórie?
-Pri predtrénovaní pôvodného ViT ju spracúval viacvrstvový perceptrón (angl. \emph{multilayer perceptron}, MLP) s jednou skrytou vrstvou. Pri dolaďovaní autori použili jedinú lineárnu vrstvu~\cite{ViT_ICLR2021dosovitskiy}.
-V MLP hlave sa po prvom lineárnom zobrazení uplatní nelineárna aktivačná funkcia.
-Výstupná vrstva pre každú kategóriu vypočíta vážený súčet aktivácií skrytej vrstvy a pripočíta k nemu naučený posun.
-Takto získané skóre kategórie nazývame \emph{logit}.
-
-Označme množinu indexov kategórií \(\mathcal{K}\) a logit kategórie \(k\) ako \(\ell_k\).
-Model vyberie kategóriu s najvyšším logitom, teda \(\hat{k}=\arg\max_{k\in\mathcal{K}}\ell_k\).
-Ak chceme pre navzájom sa vylučujúce kategórie vyjadriť aj modelové pravdepodobnosti, použijeme funkciu softmax,
-\[
-    \pi_k=\frac{\exp(\ell_k)}{\sum_{m\in\mathcal{K}}\exp(\ell_m)}.
-\]
-Poradie kategórií podľa pravdepodobností je rovnaké ako podľa logitov.
-
-\subsection{Vynorenie}
-
-Pri vynorení porovnávame reprezentáciu obrázka s reprezentantmi jednotlivých kategórií.
-Pri klasickom vynorení má každá kategória \(k\) jeden naučený váhový vektor \(\mathbf{w}_k\) s \(D\) zložkami.
-
-Ak na reprezentáciu \(\mathbf{u}\) použijeme lineárnu vrstvu
-bez vlastného posunu, logit kategórie \(k\) je skalárny súčin
-\[
-    \ell_k=\mathbf{w}_k^\top\mathbf{u}.
-\]
-Toto porovnanie súvisí s kosínusovou podobnosťou. Pre nenulové vektory platí
-\(\ell_k = \|\mathbf{w}_k\|_2 \|\mathbf{u}\|_2 \cos\theta_k\),
-kde \(\theta_k\) je uhol medzi \(\mathbf{u}\) a \(\mathbf{w}_k\).
-Pri jednom obrázku je dĺžka \(\mathbf{u}\) pre všetky porovnania rovnaká.
-Ak majú rovnakú dĺžku aj reprezentanti, najvyšší logit dosiahne kategória s najmenším uhlom.
-Pri rôznych dĺžkach reprezentantov závisí poradie logitov aj od týchto dĺžok.
-
-Na obrázku~\ref{obr:vynorenie_gula_rovina} sledujeme, ako model rozlišuje rukou písané číslice \(4\) a \(7\) z testovacej množiny databázy MNIST~\cite{lecun1998document}.
-V tomto modeli má stav \(\mathbf{h}\) tokenu \texttt{CLS} štyri súradnice. Od každej odčítame ich priemer.
-Centrované vektory majú nulový súčet súradníc a tvoria trojrozmerný podpriestor. V jeho ortonormálnej báze preto každý z nich vyjadríme tromi súradnicami.
-Na povrchu jednotkovej gule zobrazíme smer vektora. Každému obrázku tak zodpovedá jeden bod.
-
-Šípku kategórie získame z jej váhového vektora \(\mathbf{w}_k\).
-Každú jeho zložku najprv vynásobíme príslušnou naučenou mierkou záverečnej vrstvy LayerNorm a výsledok kolmo premietneme do podpriestoru centrovaných vektorov.
-Pri vykreslení upravíme dĺžky oboch šípok rovnakým faktorom.
-Pri výpočte logitu sa navyše uplatňuje posun \(\mathbf{w}_k^\top\boldsymbol{\beta}\), kde \(\boldsymbol{\beta}\) je vektor posunu záverečnej vrstvy LayerNorm.
-Samotný uhol medzi bodom a šípkou preto na určenie logitu nestačí.
-
-Horný riadok ukazuje polohu bodov vzhľadom na šípky oboch kategórií.
-V dolnom riadku rozvinieme povrch gule do roviny. Vodorovne odčítame uhol okolo zvislej osi, zvisle výšku bodu na jednotkovej guli.
-Na mape vidíme dve hustejšie skupiny. Medzi nimi sa vyskytujú štvorky aj sedmičky.
-Každý bod má v oboch stĺpcoch rovnakú polohu. Ak sa jeho farba zmení, model danému obrázku priradil nesprávnu kategóriu.
+LayerNorm potom každú zložku prenásobí naučenou mierkou
+\(\gamma_j\) a pripočíta k nej naučený posun
+\(\beta_j\)~\cite{ba2016layernormalization}. Rozdielne mierky
+môžu kružnicu pretiahnuť na elipsu a posun premiestni jej stred.
+Pravý panel obrázka~\ref{obr:layernorm} zobrazuje vektory
+po oboch týchto úpravách.
 
 \begin{figure}[htbp]
     \centering
-    \includegraphics[width=\linewidth]{images/sphere_plane_visualization.png}
-    \caption[Reprezentácie štvoriek a sedmičiek pri klasickom vynorení.]%
-    {Reprezentácie štvoriek a sedmičiek pri klasickom vynorení.
-    Hore každý bod označuje smer centrovaného stavu tokenu \texttt{CLS} jedného obrázka.
-    Šípky zobrazujú priemety váhových vektorov kategórií po zohľadnení naučenej mierky záverečnej normalizácie.
-    Dole sú tie isté body na rovinnej mape. Vľavo ich farbíme podľa skutočnej číslice, vpravo podľa predikcie modelu.
-    Modrá označuje číslicu \(4\), oranžová číslicu \(7\).}
-    \label{obr:vynorenie_gula_rovina}
+    \setlength{\fboxrule}{0.4pt}
+\setlength{\fboxsep}{2pt}
+\fcolorbox{black!35}{white}{%
+    \includegraphics[width=\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax]{images/layerNorm.png}%
+}
+    \caption[Normalizácia trojrozmerných vektorov]{Každý bod
+    predstavuje jeden obrázok číslice. Vľavo sú trojrozmerné
+    reprezentácie pred vstupom do LayerNorm, vpravo po normalizácii
+    vrátane naučenej mierky a posunu. Modrá označuje číslicu \(0\),
+    oranžová číslicu \(6\) a červená číslicu \(9\).}
+    \label{obr:layernorm}
+\end{figure}
+
+V schéme na obrázku~\ref{obr:vit_schema} sa stavové vektory
+v každom bloku enkódera normalizujú pred autopozornosťou
+a znova pred perceptrónom. Po poslednom bloku nasleduje
+záverečná normalizácia klasifikačného stavu \texttt{CLS}
+pred jeho vstupom do klasifikačnej hlavy~\cite{ViT_ICLR2021dosovitskiy}.
+
+\section{Autopozornosť (Self-Attention)}
+
+Pre každý obrázok vstupuje do autopozornosti postupnosť \(N+1\)
+normalizovaných stavových vektorov. Na pozícii \(0\) je klasifikačný
+stav \texttt{CLS} a na pozíciách \(1,\ldots,N\) sú stavy políčok.
+Pre každú z týchto pozícií autopozornosť vypočíta výstupný vektor,
+do ktorého môžu prispieť stavy z celej postupnosti. Na
+obrázku~\ref{obr:autopozornost_jedna_hlava} sledujeme tento výpočet
+pre jedno vybrané políčko na pozícii \(i\).
+
+Z každého normalizovaného stavu vytvoríme tromi naučenými lineárnymi
+projekciami \emph{dotaz}, \emph{kľúč} a \emph{hodnotu}. Dotaz
+sledovaného políčka \(\mathbf{q}_i\) porovnáme s kľúčom
+\(\mathbf{k}_j\) na každej pozícii \(j\), vrátane pozície samotného
+políčka a pozície \texttt{CLS}. Mieru zhody vyjadríme skalárnym
+súčinom, ktorý vydelíme odmocninou z rozmeru dotazu a kľúča
+\(d_h\). Funkcia softmax premení takto upravené skóre na váhy,
+ktorých súčet je pre daný dotaz rovný jednej~\cite{vaswani2017attention},
+\[
+    a_{ij} =
+    \frac{\exp\!\left(\mathbf{q}_i^\top\mathbf{k}_j/\sqrt{d_h}\right)}
+         {\sum_{m=0}^{N}
+          \exp\!\left(\mathbf{q}_i^\top\mathbf{k}_m/\sqrt{d_h}\right)}.
+\]
+Váha \(a_{ij}\) určuje, akou mierou prispeje hodnotový vektor
+\(\mathbf{v}_j\) k výstupu na pozícii \(i\). Výstup získame
+váženým súčtom
+\[
+    \mathbf{o}_i = \sum_{j=0}^{N} a_{ij}\,\mathbf{v}_j.
+\]
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\linewidth]{images/attention.png}
+    \caption[Autopozornosť pre vybrané políčko]{Výpočet jednej hlavy
+    autopozornosti pre políčko na pozícii \(i\). Porovnaním jeho dotazu
+    s kľúčmi všetkých stavov získame po škálovaní a použití funkcie
+    softmax jeden riadok matice pozornosti. Týmito váhami vynásobíme
+    príslušné hodnotové vektory a ich súčtom získame výstup
+    \(\mathbf{o}_i\) pre sledované políčko.}
+    \label{obr:autopozornost_jedna_hlava}
+\end{figure}
+
+Výpočet zo schémy vykonáme pre všetky dotazy v postupnosti.
+Váhy pre dotaz na pozícii \(i\) tvoria jeden riadok matice
+pozornosti \(A=(a_{ij})\) s rozmermi \((N+1)\times(N+1)\).
+Riadok s indexom \(0\) patrí dotazu \texttt{CLS} a jeho váhy určujú
+aj príspevky stavov políčok k výstupu \(\mathbf{o}_0\).
+Takto opísaný výpočet tvorí jednu \emph{hlavu autopozornosti}.
+Pre každý z \(N+1\) vstupných stavov hlava vytvorí jeden výstupný
+vektor s \(d_h\) zložkami. Ak vektory
+\(\mathbf{o}_0,\ldots,\mathbf{o}_N\) zapíšeme ako riadky matice,
+výstup jednej hlavy pre jeden obrázok má rozmery
+\((N+1)\times d_h\)~\cite{ViT_ICLR2021dosovitskiy}.
+
+Pri viachlavej autopozornosti spracúva tú istú vstupnú postupnosť
+niekoľko hláv súbežne. Každá má vlastné projekcie dotazov,
+kľúčov a hodnôt, a teda aj vlastnú maticu pozornosti. Na každej
+pozícii zreťazíme výstupné vektory všetkých hláv a spoločnou
+lineárnou projekciou ich prevedieme späť na rozmer \(D\).
+Výsledok pripočítame k stavovým vektorom na vstupe do bloku.
+Tento krok znázorňuje prvé reziduálne spojenie na
+obrázku~\ref{obr:vit_schema}~\cite{ViT_ICLR2021dosovitskiy}.
+
+\section{Perceptrón}
+
+Po prvom reziduálnom spojení stavové vektory znova normalizujeme.
+Na každý z nich vrátane klasifikačného stavu \texttt{CLS} použijeme
+ten istý viacvrstvový perceptrón. Jeho vrstvy kombinujú zložky
+jedného stavového vektora. Informácie medzi pozíciami sa preto
+v tomto kroku nevymieňajú~\cite{vaswani2017attention}.
+
+Perceptrón pôvodného ViT obsahuje dve lineárne vrstvy
+s nelineárnou aktivačnou funkciou medzi nimi~\cite{ViT_ICLR2021dosovitskiy}.
+Použitá funkcia GELU (angl. \emph{Gaussian Error Linear Unit})
+upravuje každú zložku skrytej reprezentácie podľa jej
+hodnoty~\cite{hendrycks2016gelu}. Bez nelineárnej aktivácie by sa
+obe vrstvy dali zlúčiť do jediného afinného zobrazenia. Druhá
+vrstva vráti výstup na pôvodný rozmer \(D\).
+
+Výstup perceptrónu na každej pozícii pripočítame k príslušnému
+stavovému vektoru získanému po prvom reziduálnom spojení. Tento
+súčet je v schéme na obrázku~\ref{obr:vit_schema} znázornený
+druhým reziduálnym spojením. Výsledná postupnosť je výstupom
+jedného bloku enkódera~\cite{ViT_ICLR2021dosovitskiy}.
+
+\section{Vynorenie}
+
+Vynorením (angl. \emph{wipe-out}, \emph{output embedding}) v tejto
+práci označujeme krok, v ktorom klasifikačná hlava prevedie
+reprezentáciu obrázka \(\mathbf{u}\) na skóre jednotlivých
+kategórií, čiže \emph{logity}. Pri lineárnej hlave bez posunu má
+každá kategória \(k\) jeden naučený váhový vektor \(\mathbf{w}_k\),
+ktorý je jej reprezentantom. Logit kategórie získame ako skalárny
+súčin
+\[
+    \ell_k = \mathbf{w}_k^\top \mathbf{u}.
+\]
+Jeho hodnota závisí od uhla medzi vektormi aj od ich dĺžok.
+Pri jednom obrázku je dĺžka \(\mathbf{u}\) pre všetky kategórie
+rovnaká. Ak majú váhové vektory rovnakú nenulovú dĺžku, najvyšší
+logit dosiahne kategória s najmenším uhlom. Pri hlave s posunom
+sa k skalárnemu súčinu pripočíta naučená hodnota \(b_k\).
+
+Model vyberie kategóriu s najvyšším logitom. Ak chceme vyjadriť
+aj pravdepodobnosti navzájom sa vylučujúcich kategórií, použijeme
+funkciu softmax. Pre množinu indexov kategórií \(\mathcal{K}\)
+platí
+\[
+    \pi_k =
+    \frac{\exp(\ell_k)}{\sum_{m\in\mathcal{K}}\exp(\ell_m)}.
+\]
+Softmax zachová poradie kategórií podľa logitov. Alternatívou
+k lineárnej hlave je viacvrstvový perceptrón. Autori pôvodného
+ViT použili MLP hlavu pri predtrénovaní a pri dolaďovaní ju
+nahradili jednou lineárnou vrstvou~\cite{ViT_ICLR2021dosovitskiy}.
+
+Na obrázku~\ref{obr:vynorenie_layernorm} sledujeme klasické
+vynorenie na testovacích obrázkoch číslic \(4\) a \(7\) z databázy
+ručne písaných číslic MNIST~\cite{lecun1998document}. Vizualizovaný model používa
+políčka \(4\times4\) pixelov, šesť blokov enkódera s jednou hlavou
+autopozornosti v každom bloku a lineárnu klasifikačnú hlavu bez
+vlastného posunu. Klasifikačný stav \(\mathbf{h}\) má \(D=4\)
+zložky. Každý bod na obrázku predstavuje vektor \(\mathbf{u}\)
+po záverečnej LayerNorm, ktorý vstupuje do klasifikačnej hlavy.
+
+Prečo na zobrazenie stačia tri súradnice? Po odčítaní priemeru
+je súčet štyroch zložiek nulový, takže štvrtú zložku vieme
+dopočítať z prvých troch. Vydelenie všetkých zložiek rovnakou
+hodnotou túto vlastnosť zachová. Naučená mierka \(\boldsymbol{\gamma}\) môže zmeniť tvar
+rozloženia a posun \(\boldsymbol{\beta}\) ho premiestni. Vektory
+\(\mathbf{u}\) aj po týchto úpravách ležia v priestore s najviac
+tromi nezávislými smermi. V týchto smeroch zvolíme tri navzájom
+kolmé jednotkové osi. Vzdialenosti medzi bodmi v horných paneloch
+tak zodpovedajú vzdialenostiam medzi pôvodnými štvorrozmernými
+reprezentáciami. Svetlé krivky vyznačujú referenčný elipsoid.
+
+Šípky zobrazujú priemety reprezentantov oboch kategórií do tých
+istých osí. Smer od počiatku k bodu môžeme porovnať so smerom
+šípky. Ak sú dva body od počiatku rovnako vzdialené, menší uhol
+so šípkou danej kategórie znamená vyšší logit pre túto kategóriu.
+Pre čitateľnosť sme obe šípky predĺžili alebo skrátili rovnakým
+faktorom.
+
+V dolných paneloch vodorovná os udáva uhol otočenia okolo zvislej
+osi prechádzajúcej stredom elipsoidu. Zvislá os udáva výšku
+bodu \(z\). Poloha každého bodu je v ľavom
+aj pravom stĺpci rovnaká. Ak sa jeho farba zmení, predikcia
+modelu sa líši od skutočnej číslice.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\linewidth]{images/4_7_layernorm_visualization.png}
+    \caption[Vynorenie číslic 4 a 7]{Vynorenie pri klasifikácii
+    číslic \(4\) a \(7\). V horných paneloch každý bod predstavuje
+    reprezentáciu jedného testovacieho obrázka po záverečnej LayerNorm.
+    Šípky znázorňujú priemety naučených reprezentantov kategórií
+    do rovnakých osí. V dolných paneloch sú tie isté body zobrazené
+    pomocou uhla okolo stredu elipsoidu a výšky \(z\). Farba vľavo
+    označuje skutočnú kategóriu, vpravo kategóriu predikovanú modelom.
+    Modrá zodpovedá číslici \(4\) a oranžová číslici \(7\).}
+    \label{obr:vynorenie_layernorm}
 \end{figure}
