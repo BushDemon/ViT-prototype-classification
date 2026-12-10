@@ -1,8 +1,36 @@
 \chapter{Vyhodnotie}
 
 \label{kap:vyhodnotenie}
-
+Prvé experimenty sme vykonali na podmnožine MNIST~\cite{lecun1998document}
+obsahujúcej iba číslice 4 a 7. Zo štandardného rozdelenia MNIST sme
+ponechali 12\,107 trénovacích a 2\,010 testovacích obrázkov týchto
+dvoch číslic. Pri vyhodnotení sledujeme celkovú klasifikačnú úspešnosť,
+úspešnosť pre každú číslicu a počet nesprávne klasifikovaných obrázkov.
 \section{Porovnanie troch klasifikačných hláv}
+\paragraph{Referenčný model.}
+Ako základ porovnania slúži vizuálny transformér s lineárnou
+klasifikačnou hlavou bez posunu. Každú číslicu reprezentuje jeden
+váhový vektor. Logit kategórie je skalárnym súčinom tohto vektora
+s klasifikačným stavom po záverečnej normalizácii.
+
+V doterajšom behu dosiahol referenčný model testovaciu úspešnosť
+99,25~\% a nesprávne klasifikoval 15 z 2\,010 obrázkov.
+Úspešnosť pre číslicu 4 bola 99,39~\% a pre číslicu 7 bola 99,12~\%.
+
+...
 \section{Porovnanie variantov viacvektorového vynorenia}
+
+V predbežných pokusoch sme použili hlavu SoftTriple s dvoma
+reprezentantmi na kategóriu. Skóre oboch reprezentantov sa spájajú
+do jedného logitu kategórie. Na rovnakej testovacej množine sme
+získali tieto výsledky:
+
+\begin{itemize}
+    \item trénovanie od začiatku s regularizáciou: 99,00~\% (20 chýb),
+    \item trénovanie od začiatku bez regularizácie: 99,20~\% (16 chýb),
+    \item doladenie modelu po výmene lineárnej hlavy za SoftTriple:
+          99,50~\% (10 chýb).
+\end{itemize}
+...
 \section{Interpretácia výsledkov vo vzťahu k publikovaným prácam}
 \section{Obmedzenia experimentov}

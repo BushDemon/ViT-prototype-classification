@@ -213,9 +213,25 @@ Chcel by som sa poďakovať môjmu vedúcemu práce ...
 % -------------------
 \newpage 
 \section*{Abstrakt}
-Cieľom tejto diplomovej práce je ...
+Cieľom diplomovej práce je vysvetliť fungovanie vizuálneho
+transforméra a preskúmať, či pri klasifikácii obrázkov môže byť výhodné
+reprezentovať každú kategóriu viacerými vektormi. V práci opisujeme,
+ako model z jednotlivých políčok vytvára reprezentáciu celého obrázka
+a ako ju klasifikačná hlava prevádza na skóre jednotlivých kategórií.
+Tento výstupný krok nazývame vynorenie. Pri klasickom lineárnom
+vynorení má každá kategória jeden naučený váhový vektor. Vychádzame
+z predpokladu, že obrázky rovnakej kategórie môžu mať odlišné
+vizuálne znaky a že vo viacvektorovej hlave sa jednotliví reprezentanti
+môžu na tieto rozdiely špecializovať. Navrhujeme preto spôsob učenia
+reprezentantov a spojenia ich skóre do výsledného skóre kategórie.
+Experimentálne porovnanie s lineárnou hlavou a s hlavou založenou
+na viacvrstvovom perceptróne má ukázať, ako sa voľba hlavy prejaví
+na klasifikačnej úspešnosti. Osobitne skúmame, či sa reprezentácie
+obrázkov v rámci kategórie zoskupujú podľa spoločných vizuálnych
+znakov a či sa naučení reprezentanti na takéto skupiny špecializujú.
 
-\paragraph*{Kľúčové slová:} Vizuálny transformér, vynorenie
+\paragraph*{Kľúčové slová:} vizuálny transformér, vynorenie,
+klasifikačná hlava, reprezentant kategórie, klasifikácia obrazu
 % --- Koniec Abstrakt - Slovensky
 
 
@@ -224,9 +240,27 @@ Cieľom tejto diplomovej práce je ...
 % -------------------
 \newpage 
 \section*{Abstract}
-The aim of this dimploma thesis ...
+This thesis explains how a Vision Transformer works and
+investigates whether representing each class with multiple vectors
+can improve image classification. We describe how the model builds
+a representation of the entire image from individual patches and how
+the classification head maps this representation to a score for each
+class. We refer to this output step as \emph{wipe-out}.
+In a standard linear head, each class is represented by a single
+learned weight vector. Our hypothesis is that images within a class
+may differ in their visual features and that individual class
+representatives may specialize in those differences. We therefore
+propose a way to learn multiple representatives and combine their
+scores into a single class score. The experimental comparison with
+a linear head and a multilayer perceptron head is designed to assess
+how the choice of head affects classification accuracy. We also
+examine whether image representations within a class form groups
+with shared visual features and whether the learned representatives
+specialize in those groups.
 
-\paragraph*{Keywords:} Vision Transformer, wipeout
+
+\paragraph*{Keywords:} Vision Transformer, wipe-out,
+classification head, class representative, image classification
 
 % --- Koniec Abstrakt - Anglicky
 
